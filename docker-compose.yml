@@ -1,0 +1,51 @@
+version: "3.9"
+services:
+  neo4j:
+    image: neo4j:5.25
+    container_name: agr_neo4j
+    ports: ["7474:7474", "7687:7687"]
+    environment:
+      NEO4J_AUTH: neo4j/pleaseletmein
+      NEO4J_PLUGINS: '["apoc","gds"]'
+    volumes: ["neo4j_data:/data"]
+
+  postgres:
+    image: postgres:16
+    container_name: agr_pg
+    environment:
+      POSTGRES_PASSWORD: pg
+      POSTGRES_DB: agentic_graph_rag
+    ports: ["5432:5432"]
+    volumes: ["pg_data:/var/lib/postgresql/data"]
+
+  app:
+    build: .
+    container_name: agr_app
+    env_file: [.env]
+    depends_on: [neo4j, postgres]
+    volumes: ["./data:/app/data"]
+    command: ["python", "-m", "src.cli.run_pipeline"]
+
+  hil:
+    build: .
+    container_name: agr_hil
+    env_file: [.env]
+    depends_on: [neo4j, postgres]
+    ports: ["8501:8501"]
+    volumes: ["./data:/app/data"]
+    command: ["streamlit", "run", "src/cli/hil_app.py", "--server.port", "8501", "--server.address", "0.0.0.0"]
+
+  jupyter:
+    build: .
+    container_name: agr_jupyter
+    env_file: [.env]
+    depends_on: [neo4j, postgres]
+    ports: ["8888:8888"]
+    volumes:
+      - ./notebooks:/app/notebooks
+      - ./data:/app/data
+    command: ["python","-m","jupyterlab","--ip=0.0.0.0","--port=8888","--no-browser","--NotebookApp.token=","--NotebookApp.password="]
+
+volumes:
+  neo4j_data:
+  pg_data:

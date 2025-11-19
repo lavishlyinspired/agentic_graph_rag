@@ -1,0 +1,7 @@
+CREATE CONSTRAINT entity_id IF NOT EXISTS FOR (n:__Entity) REQUIRE n.id IS UNIQUE;
+CREATE ROLE IF NOT EXISTS readonly_chat;
+GRANT MATCH {*} ON GRAPH * NODES * TO readonly_chat;
+GRANT MATCH {*} ON GRAPH * RELATIONSHIPS * TO readonly_chat;
+DENY WRITE ON GRAPH * TO readonly_chat;
+CREATE USER IF NOT EXISTS chat_ro SET PASSWORD 'change-me' CHANGE NOT REQUIRED;
+GRANT ROLE readonly_chat TO chat_ro;

@@ -1,0 +1,14 @@
+langchain==1.0.7
+langgraph==1.0.3
+langchain-cerebras==0.7.0
+langchain-neo4j==0.6.0
+neo4j>=5.24.0
+pydantic>=2.7
+python-dotenv>=1.0
+unstructured>=0.15.0
+pypdf>=5.1.0
+rapidfuzz>=3.9.6
+tenacity>=9.0.0
+streamlit>=1.39.0
+pytest>=8.3.0
+jupyterlab>=4.2
