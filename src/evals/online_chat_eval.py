@@ -9,6 +9,7 @@ def build_chain():
         url=os.environ["NEO4J_URI"].replace("bolt://", "neo4j://"),
         username=os.environ.get("NEO4J_RO_USER", os.environ["NEO4J_USER"]),
         password=os.environ.get("NEO4J_RO_PASSWORD", os.environ["NEO4J_PASSWORD"]),
+        database=os.environ.get("NEO4J_DATABASE", "neo4j"),
     )
     llm = ChatCerebras(model=os.getenv("CEREBRAS_MODEL_ID", "llama-3.3-70b"), temperature=0)
     return GraphCypherQAChain.from_llm(llm=llm, graph=graph, verbose=True, allow_dangerous_requests=False)
@@ -38,6 +39,4 @@ if __name__ == "__main__":
         "For the top operation, list datasets connected to it.",
         "Count relationships between that operation and edit instructions.",
     ]
-    print("
-
-".join(run_conversation(convo)))
+    print("\n\n".join(run_conversation(convo)))

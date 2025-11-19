@@ -12,3 +12,7 @@ tenacity>=9.0.0
 streamlit>=1.39.0
 pytest>=8.3.0
 jupyterlab>=4.2
+langchain-community
+langchain-text-splitters
+langgraph-checkpoint-postgres
+langchain_groq

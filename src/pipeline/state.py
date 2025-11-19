@@ -1,5 +1,5 @@
 from typing import List, Dict, Any, Optional, Tuple, TypedDict
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 class EntityType(BaseModel):
     name: str
@@ -27,8 +27,16 @@ class Relationship(BaseModel):
     source_id: str
     target_id: str
     properties: Dict[str, Any] = Field(default_factory=dict)
-    confidence: Optional[float] = None
+    confidence: Optional[float] = Field(default=None)
     rationale: Optional[str] = None
+    
+    @field_validator('confidence', mode='before')
+    @classmethod
+    def parse_confidence(cls, v):
+        # Convert string "null" or empty string to None
+        if isinstance(v, str) and (v.lower() == 'null' or v.strip() == ''):
+            return None
+        return v
 
 class AnalysisOutput(BaseModel):
     entity_types: List[EntityType]

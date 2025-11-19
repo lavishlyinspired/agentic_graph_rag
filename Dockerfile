@@ -7,5 +7,5 @@ RUN pip install -U pip && pip install -r requirements.txt
 COPY src ./src
 COPY devops ./devops
 COPY data ./data
-COPY .env.example ./.env
+COPY .env ./.env
 CMD ["python","-m","src.cli.run_pipeline"]

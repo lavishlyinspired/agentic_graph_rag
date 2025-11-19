@@ -1,17 +1,24 @@
 import os, hashlib
+import logging
 from typing import List, Dict, Any
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
-from langchain_cerebras import ChatCerebras
+from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
 from .state import *
 from .guardrails import enforce_schema_allowlist, redact_pii
 from .budget import Budget
+from dotenv import load_dotenv
+load_dotenv()
+
+logger = logging.getLogger(__name__)
+
+os.environ["GROQ_API_KEY"] = os.getenv("GROQ_API_KEY", "")
 
 def stable_id(s: str) -> str:
     return hashlib.md5(s.encode("utf-8")).hexdigest()[:16]
 
-MODEL_ID = os.getenv("CEREBRAS_MODEL_ID", "llama-3.3-70b")
-llm = ChatCerebras(model=MODEL_ID, temperature=0)
+MODEL_ID = os.getenv("GROQ_MODEL_ID", "llama-3.3-70b-versatile")
+llm = ChatGroq(model=MODEL_ID, temperature=0, api_key=os.environ.get("GROQ_API_KEY"))
 _budget = Budget()
 
 def _account_usage(msg_like):
@@ -26,34 +33,54 @@ def _invoke_structured(pydantic_cls, messages):
     return resp
 
 _analyze_prompt = ChatPromptTemplate.from_messages([
-    ("system", "You propose a concise knowledge-graph schema for the user's research focus."),
-    ("human", "Research focus:{focus} Return JSON with entity_types, relationship_types, rationale.")
+    ("system", "You propose a flexible knowledge-graph schema for the user's research focus. Define entity and relationship types that match the domain. Do NOT specify required_properties - leave them as empty lists to allow flexible extraction."),
+    ("human", "Research focus: {focus}\n\nReturn JSON with entity_types (with empty required_properties), relationship_types (with empty required_properties), and rationale.")
 ])
 
 def analyze_schema(state: GraphState) -> GraphState:
     resp = _invoke_structured(AnalysisOutput, _analyze_prompt.format_messages(focus=state["research_focus"]))
     ents = list(resp.entity_types or [])
     rels = list(resp.relationship_types or [])
+    
+    logger.info(f"LLM proposed {len(ents)} entity types: {[e.name for e in ents]}")
+    logger.info(f"LLM proposed {len(rels)} relationship types: {[r.name for r in rels]}")
+    
     for ue in state.get("user_entity_types", []): ents.append(EntityType(**ue))
     for ur in state.get("user_relationship_types", []): rels.append(RelationshipType(**ur))
+    
     nts, rts = enforce_schema_allowlist([e.name for e in ents], [r.name for r in rels])
+    
+    logger.info(f"After allowlist filtering: {len(nts)} entity types kept: {nts}")
+    logger.info(f"After allowlist filtering: {len(rts)} relationship types kept: {rts}")
+    
     ents = [e for e in ents if e.name in nts]
     rels = [r for r in rels if r.name in rts]
+    
+    if len(ents) == 0:
+        logger.warning("WARNING: No entity types remain after allowlist filtering! Check ALLOWED_NODE_TYPES in .env")
+    if len(rels) == 0:
+        logger.warning("WARNING: No relationship types remain after allowlist filtering! Check ALLOWED_REL_TYPES in .env")
+    
     state["analyzed_schema"] = AnalysisOutput(entity_types=ents, relationship_types=rels, rationale=resp.rationale)
     return state
 
 _extract_prompt = ChatPromptTemplate.from_messages([
-    ("system", "Extract entities and relationships from the chunk using the provided schema. Return JSON exactly matching the schema. Include rationale."),
-    ("human", "Entity types: {entity_types} Relationship types: {relationship_types} Chunk #{chunk_index} from {doc_id}: ``` {chunk}```")
+    ("system", "You are an expert knowledge graph extraction system. Extract ALL entities and relationships from the chunk using the provided schema. Be thorough and comprehensive - extract every relevant entity mentioned in the text. Return JSON exactly matching the schema with complete details. Include rationale."),
+    ("human", "Entity types: {entity_types}\n\nRelationship types: {relationship_types}\n\nExtract ALL entities of the specified types and their relationships from chunk #{chunk_index} from {doc_id}:\n\n```\n{chunk}\n```\n\nRemember: Extract EVERY entity and relationship you find. Be comprehensive and thorough.")
 ])
 
 def run_extractor_on_chunk(chunk: Dict[str, Any], schema: AnalysisOutput) -> ExtractionOutput:
+    logger.info(f"Extracting from chunk {chunk['index']} (length: {len(chunk['text'])} chars)")
+    logger.info(f"Chunk text preview: {chunk['text'][:200]}...")
     msg = _extract_prompt.format_messages(
         entity_types=[et.model_dump() for et in schema.entity_types],
         relationship_types=[rt.model_dump() for rt in schema.relationship_types],
         chunk_index=chunk["index"], doc_id=chunk["doc_id"], chunk=chunk["text"][:12000]
     )
+    logger.info(f"Extraction prompt: {msg}")
     out = _invoke_structured(ExtractionOutput, msg)
+    logger.info(f"LLM returned {len(out.entities)} entities and {len(out.relationships)} relationships for chunk {chunk['index']}")
+    logger.info(f"Extraction output: entities={[e.model_dump() for e in out.entities]}, relationships={[r.model_dump() for r in out.relationships]}")
     ents = []
     for e in out.entities:
         if not e.id:
@@ -62,6 +89,7 @@ def run_extractor_on_chunk(chunk: Dict[str, Any], schema: AnalysisOutput) -> Ext
         e.properties = redact_pii(e.properties)
         ents.append(e)
     out.entities = ents
+    logger.info(f"Final processed entities count: {len(ents)}")
     return out
 
 _merge_prompt = ChatPromptTemplate.from_messages([

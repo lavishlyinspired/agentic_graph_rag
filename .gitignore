@@ -1,0 +1,5 @@
+.env
+agenticvenv/
+.venv/
+old/
+__pycache__/
