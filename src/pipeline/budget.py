@@ -3,9 +3,9 @@ from dataclasses import dataclass
 
 @dataclass
 class Budget:
-    max_input: int = int(os.getenv("MAX_INPUT_TOKENS", "600000"))
-    max_output: int = int(os.getenv("MAX_OUTPUT_TOKENS", "120000"))
-    max_total: int = int(os.getenv("MAX_TOTAL_TOKENS", "700000"))
+    max_input: int = int(os.getenv("MAX_INPUT_TOKENS", "80000"))
+    max_output: int = int(os.getenv("MAX_OUTPUT_TOKENS", "19009"))
+    max_total: int = int(os.getenv("MAX_TOTAL_TOKENS", "99009"))
     _in: int = 0
     _out: int = 0
     _lock: threading.Lock = threading.Lock()

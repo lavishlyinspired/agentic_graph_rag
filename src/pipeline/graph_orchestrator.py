@@ -15,6 +15,7 @@ from .persist import write_to_neo4j
 
 def node_analyze(state: GraphState) -> GraphState:
     logger.info("[ANALYZE] Starting schema analysis...")
+    print("[ANALYZE] Starting schema analysis...")
     result = analyze_schema(state)
     schema = result.get("analyzed_schema")
     if schema:
@@ -78,18 +79,48 @@ def node_optimize(state: GraphState) -> GraphState:
 
 def node_human_review(state: GraphState) -> GraphState:
     removed = state["optimized"].removed_relationships if state.get("optimized") else []
-    if len(removed) >= 3:
+    if len(removed) >= 100:
+        logger.warning(f"[HUMAN REVIEW] Optimizer removed {len(removed)} relationships - approval required")
+        print(f"\n{'='*60}")
+        print("⚠️  HUMAN REVIEW REQUIRED")
+        print(f"{'='*60}")
+        print(f"\nThe optimizer removed {len(removed)} relationships.")
+        print("\nRemoved relationships:")
+        for i, rel in enumerate(removed[:5], 1):
+            print(f"  {i}. {rel.type}: {rel.source_id} -> {rel.target_id}")
+            if rel.rationale:
+                print(f"     Reason: {rel.rationale}")
+        if len(removed) > 5:
+            print(f"  ... and {len(removed) - 5} more")
+        
+        print(f"\nTo approve and continue:")
+        print(f"  1. Review the removed relationships above")
+        print(f"  2. Create file: data/hil_approval.json")
+        print(f"  3. Content: {{'approve': true}}")
+        print(f"\nOr press Ctrl+C to cancel.")
+        print(f"\nWaiting for approval (timeout: 10 minutes)...\n")
+        
         state["errors"].append("HIL_REQUIRED: Optimizer removed many relationships; awaiting approval.")
         path = pathlib.Path("data/hil_approval.json")
-        for _ in range(600):
+        
+        for i in range(600):
             if path.exists():
                 try:
                     if json.loads(path.read_text()).get("approve"):
                         path.unlink(missing_ok=True)
+                        logger.info("[HUMAN REVIEW] Approval received, continuing pipeline")
+                        print("\n✓ Approval received! Continuing...\n")
                         break
                 except Exception:
                     pass
+            if i % 10 == 0 and i > 0:  # Progress indicator every 10 seconds
+                print(f"  Still waiting... ({i}s elapsed)")
             time.sleep(1)
+        else:
+            logger.error("[HUMAN REVIEW] Timeout waiting for approval")
+            print("\n✗ Timeout! Pipeline cannot continue without approval.")
+    else:
+        logger.info(f"[HUMAN REVIEW] No approval needed - only {len(removed)} relationships removed")
     return state
 
 def node_write(state: GraphState) -> GraphState:

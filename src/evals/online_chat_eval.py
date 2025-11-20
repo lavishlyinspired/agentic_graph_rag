@@ -3,6 +3,7 @@ from dotenv import load_dotenv
 from langchain_neo4j import Neo4jGraph, GraphCypherQAChain
 from langchain_cerebras import ChatCerebras
 from langsmith import Client
+from langsmith import uuid7
 
 def build_chain():
     graph = Neo4jGraph(

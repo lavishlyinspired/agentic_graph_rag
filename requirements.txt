@@ -16,3 +16,4 @@ langchain-community
 langchain-text-splitters
 langgraph-checkpoint-postgres
 langchain_groq
+chonkie>=0.1.0
